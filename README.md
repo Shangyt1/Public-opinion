@@ -1,63 +1,83 @@
-========================================================================
-SIMULATION CODE FOR PEER REVIEW (JASSS)
-Project Title: Public Opinion Evolution Model Considering Media 
-               Perspectives and Comment Section Attention
-========================================================================
+# Opinion dynamics with comment section feedback
 
-1. OVERVIEW
------------
-This package contains the complete MATLAB implementation and datasets for the 
-model described in the submitted manuscript. The simulation explores how 
-comment section attention and media opinions interact to shape group 
-polarization, incorporating the Backfire Effect and Bounded Confidence mechanisms.
+MATLAB R2024a is the reference environment. Statistics and Machine Learning Toolbox
+provides random sampling and confidence intervals. The HK comparison and the two
+ablation scripts use Parallel Computing Toolbox. The joint sensitivity runner can
+also use it when available.
 
-2. FILE LIST
-------------
-- unified_simulation.m : [MAIN ENTRY] The primary script to run all simulations.
-- update_single.m      : Implementation of the opinion update rules (Eq. 5-11).
-- Init_Opinion.m       : Script for initializing agent opinion distributions.
-- truefacebooknet.mat  : Adjacency matrix for the Facebook empirical network 
-                         (1,446 nodes, sourced from Stanford SNAP).
+## Repository layout
 
-3. SYSTEM REQUIREMENTS
-----------------------
-- Software: MATLAB R2020b or later.
-- Toolboxes: Statistics and Machine Learning Toolbox (optional, for random sampling).
-- Hardware: Standard PC with 8GB+ RAM. 
-- Estimated Runtime: ~45-60 minutes for a full parameter sweep (M_init and s).
+- `main_experiments/` runs the main model and produces the two main plots.
+- `sensitivity_analysis/` contains one-factor and joint-threshold experiments.
+- `model_comparison/` contains the HK comparisons.
+- `ablation_experiments/` contains the two ablation experiments.
+- `shared/` contains functions used by multiple experiments.
 
-4. HOW TO RUN
--------------
-1. Extract all files into a single folder.
-2. Set the MATLAB current directory to this folder.
-3. In the Command Window, run the main function with one of the following 
-   network parameters:
+## Inputs and output
 
-   >> unified_simulation('full');      % For Fully Connected Network
-   >> unified_simulation('ba');        % For BA Scale-free Network
-   >> unified_simulation('facebook');  % For Empirical Facebook Network
+From this repository folder in MATLAB, run `addpath(genpath(pwd))`.
+Set \`OPINION_DATA_DIR\` to a separate folder
+containing the network data below and \`OPINION_RESULTS_DIR\` to a separate output
+folder. If unset, the defaults are the sibling folders \`opinion-data\` and
+\`opinion-results\`. The source folder contains no input datasets, results, or checkpoints.
 
-4. After execution, results will be saved as a .mat file (e.g., results_full.mat) 
-   and summary figures will be generated automatically.
+- \`truefacebooknet.mat\` contains the Haverford76 Facebook adjacency matrix \`A\`.
+- \`BA-11-101.mat\` contains the fixed BA adjacency matrix \`A\` used for the paper.
+- The fully connected network is generated directly.
+- The joint sensitivity experiment can optionally use the three original Facebook
+  archives \`FA-50-0.mat\`, \`FA-50-0.4.mat\`, and \`FA-50-0.8.mat\` to reproduce
+  the paper's archived-baseline protocol. The default simulates all combinations anew.
 
-5. MAPPING: PAPER VS. CODE
---------------------------
-To assist in verification, the following table maps paper notations to code variables:
+## Main experiment and figures
 
-Paper Notation (Eq.) | Code Variable         | Description
----------------------|-----------------------|----------------------------
-epsilon (Eq. 5, 9)   | epsilon               | Trust Threshold
-tau (Eq. 6, 9)       | tau                   | Rejection Threshold
-s (Eq. 3, 4)         | comment_mix_infect    | Comment Section Attention
-m_0 (Eq. 3)          | m_init / M_init       | Initial Media Opinion
-P(t) (Eq. 12)        | Var                   | Polarization Intensity
-E(t) (Eq. 13)        | Menber                | Extreme Intensity
+Set the second argument to the number of repeats. The same entry point supports
+\`"facebook"\`, \`"ba"\`, and \`"full"\`.
 
-6. ANONYMITY NOTE
------------------
-In compliance with the double-blind review policy, all author names, 
-institutional affiliations, and personal identifiers have been removed 
-from the source code and documentation.
+\`\`\`matlab
+run_main_experiment("facebook",1,0.8,[0.46 0.47],RecordTimeSeries=true);
+run_main_experiment("facebook",50,[0 0.4 0.8],0:0.01:1);
+run_main_experiment("ba",20,0.8,unique([0:10:100,5:30])/100);
+run_main_experiment("full",20,0.8,unique([0:10:100,45:65])/100);
 
-========================================================================
-(End of README)
+[~,out] = opinion_paths();
+plot_polarization_extremity(fullfile(out,"main_facebook_50rep.csv"),0.8,true);
+plot_media_opinion_climate(fullfile(out,"main_facebook_1rep.mat"),0.8,[0.46 0.47],"perceived");
+\`\`\`
+
+The main runner pairs initial opinions and update schedules across conditions
+within each repetition. It produces newly simulated results. The original
+archived Facebook run used a separate random initialization history, so exact
+values for published individual runs should be taken from the archived data.
+The plotting flag selects the rounded polarization convention used in the
+archived Facebook analysis. The media plot accepts `"climate"` for the media opinion climate and
+`"perceived"` for the selected individuals' mean normalized media score.
+
+## Parameter sensitivity
+
+\`\`\`matlab
+run_one_factor_sensitivity("Epsilon");  % Also Tau, Mu, or MediaWeight
+run_joint_threshold_sensitivity();    % All nine combinations, 20 repeats
+run_joint_threshold_sensitivity(false,20,true); % Paper's archived baseline
+\`\`\`
+
+The one-factor runner uses 10 repeats, three media stances, a 0.05 attention grid
+and a 1,000-step limit by default. It pairs the random inputs across parameter
+levels. It uses the separate update rule in the archived one-factor script.
+The joint runner uses the proposed-model kernel and saves each repetition and
+pointwise summary intervals.
+
+## HK comparison and ablations
+
+\`\`\`matlab
+run_classical_model_comparison("media_scan",50);
+run_classical_model_comparison("attention_scan",50);
+run_classical_model_comparison("proposed_media_s06",50); % Additional scan
+run_classical_model_comparison("hk_fixed",50);           % Fixed vs feedback at m0=0.8
+run_feedback_ablation_50rep_parallel;
+run_selectivity_ablation_50rep;
+\`\`\`
+
+The feedback ablation supplies the full-model baseline and random seed for the
+paired selective-expression ablation. Run it first. Changes to experiment
+settings should use a fresh output directory if they make existing checkpoints
+incompatible.
